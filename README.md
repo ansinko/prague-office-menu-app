@@ -1,37 +1,39 @@
 # Menu Picker
 
-Stránka s dnešným poludným menu z reštaurácií v okolí office-u. Užívatelia hlasujú za výber, výsledok sa zdieľa cez Redis. Podpora viacerých office-ov, každý zamknutý vlastným heslom.
+Today's lunch menus from restaurants around the office, in one place, with team voting on where to go.
+Every weekday morning the app scrapes the restaurants' websites (and one Facebook photo via Gemini OCR), caches the result and lets colleagues vote in real time. Supports multiple offices, each protected by its own password.
 
-🌐 https://menu-picker-three.vercel.app
+**Live:** https://menu-picker-three.vercel.app
 
-Aktuálne office-y a ich reštaurácie sú v [`lib/offices.ts`](lib/offices.ts):
-- **innovis (Mocha)** — Krušovická Chalupa, Restaurant Kandelábr, U Smrtáka, U Sotonů
+## Highlights
 
-## Architektúra
+- **Scheduled scraping**: Vercel cron every weekday at 06:55 UTC, with a GitHub Action as a backup.
+- **AI OCR for image-only menus**: one restaurant only posts its menu as a Facebook photo, so the scraper finds the latest public image and turns it into the same JSON shape with Gemini. If that fails, the last good menu stays.
+- **Shared voting**: votes are stored in Upstash Redis and polled every 10 s, with rate limiting.
+- **Multi-office**: a Leaflet map of offices, each unlocked by a password (HMAC hash, JWT cookie via `jose`).
+- **Caching done right**: menus live in Vercel Blob, pages are server-rendered with fetch tags and invalidated after each successful scrape.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  cron[Vercel cron / GitHub Action] --> scrape[/api/scrape/]
+  scrape --> web[Restaurant websites]
+  scrape --> fb[Facebook photo] --> gemini[Gemini OCR]
+  scrape --> blob[(Vercel Blob<br/>menu JSON)]
+  scrape -->|revalidateTag| next[Next.js app]
+  next --> blob
+  next <-->|votes| redis[(Upstash Redis)]
+  user[Colleagues] --> next
 ```
-Vercel cron (06:55 UTC, Po-Pia)
-  → GET /api/scrape (Bearer CRON_SECRET)
-  → scrape 3 webov paralelne
-  → scrape U Sotonů z verejnej Facebook fotky + Gemini OCR
-  → put → menu/latest.json + menu/YYYY-MM-DD.json (Vercel Blob)
-  → put → usotonu.json pri úspešnom OCR (Vercel Blob)
-  → revalidateTag('menu', 'max')
 
-GitHub Action (07:00 UTC, Po-Pia) — záložný cron
-  → npm run scrape (rovnaký výstup do Blobu, bez revalidate tagu)
+Prague time, date and weekend handling live in one helper (`lib/prague-time.ts`). Each scraper is a thin wrapper around a shared `runScraper` that exports a parse function and a config, so adding a restaurant is a small, isolated change.
 
-Next.js app
-  → GET / → mapa office-ov (klikni → zadaj heslo)
-  → GET /office/[id] → SSR cez getMenus()
-       fetch blobu s next.tags=['menu'], revalidate 300s
-  → voting cez /api/votes (Upstash Redis, polling 10s)
-```
+## Tech stack
 
-Prague čas, dátum a víkend gate sú v jednom helperi: [`lib/prague-time.ts`](lib/prague-time.ts). Scrapery sú tenké okolo [`runScraper`](lib/scrapers/run.ts) — exportujú parsovaciu funkciu + config.
-U Sotonů je špeciálny prípad: menu publikujú ako fotku na Facebooku, preto [`lib/scrapers/usotonu-facebook.ts`](lib/scrapers/usotonu-facebook.ts) hľadá verejný obrázok a cez Gemini ho prevádza na rovnaký JSON tvar. Ak Facebook alebo OCR zlyhá, `usotonu.json` sa neprepíše a appka nechá posledné dobré menu.
+Next.js 16 (App Router, cache tags), React 19, TypeScript, Tailwind CSS 4, Vercel Blob, Upstash Redis, Leaflet, jose, Gemini API, GitHub Actions, Vitest.
 
-## Lokálny vývoj
+## Local development
 
 ```bash
 npm install
@@ -39,73 +41,28 @@ vercel env pull .env.local --yes   # BLOB_READ_WRITE_TOKEN, KV_REST_*, AUTH_SECR
 npm run dev                         # http://localhost:3000
 ```
 
-Pre náhľad konkrétneho dňa mimo scrape hodín:
-```bash
-# .env.local
-MENU_DATE_OVERRIDE=2025-05-23
-```
-
-## Scripty
-
-| Script | Čo robí |
+| Script | What it does |
 | --- | --- |
 | `npm run dev` | Dev server |
-| `npm run build` | Produkčný build |
-| `npm run scrape` | Spustí scraping a uploadne JSON do Blobu (cez `scripts/scrape.ts`) |
+| `npm run build` | Production build |
+| `npm run scrape` | Runs all scrapers and uploads the JSON to Blob |
 | `npm test` | Vitest |
 | `npm run lint` | ESLint |
 
-## Manuálne spustenie scrape-u
+To preview a specific day outside scraping hours, set `MENU_DATE_OVERRIDE=2025-05-23` in `.env.local`.
 
-**Lokálne** (prepíše Blob, ale neinvaliduje Next cache):
-```bash
-npm run scrape
-```
+## Adding a restaurant or an office
 
-**Cez `/api/scrape` na Verceli** (rovnaké ako prod cron — aj invaliduje cache tag):
-```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://menu-picker-three.vercel.app/api/scrape
-```
-
-**Cez GitHub Action** (záloha keby Vercel cron neprešiel):
-GitHub repo → **Actions** → „Scrape menus" → **Run workflow**.
-
-## Pridanie reštaurácie do office-u
-
-1. Pridať pin do `lib/offices.ts` (`restaurants: [{ name, coords }]`).
-2. Ak ide o novú reštauráciu (nie len pin do iného office-u):
-   - Nový scraper v `lib/scrapers/*.ts` podľa vzoru (parsing fn + `runScraper` wrapper).
-   - Registrovať volanie v `app/api/scrape/route.ts` (`Promise.all`) **a** v `scripts/scrape.ts`.
-   - Pridať fallback do `lib/menu.ts` (`emptyRestaurant(...)`).
-3. `name` v `OFFICES` musí presne zodpovedať `name` ktorý vracia scraper — `getMenus` matchuje stringom.
-
-## Pridanie office-u
-
-Stačí entry v `OFFICES` v `lib/offices.ts` — `id`, `name`, `coords`, `passwordHash`, zoznam reštaurácií. Hash hesla:
-```bash
-node -e "console.log(require('crypto').createHmac('sha256', process.env.AUTH_SECRET).update('HESLO').digest('hex'))"
-```
+1. Add a pin to `lib/offices.ts` (`restaurants: [{ name, coords }]`).
+2. For a new restaurant, add a scraper in `lib/scrapers/` (parse function + `runScraper` wrapper), register it in `app/api/scrape/route.ts` and `scripts/scrape.ts`, and add a fallback in `lib/menu.ts`.
+3. A new office is a single entry in `OFFICES` with `id`, `name`, `coords`, `passwordHash` and its restaurants.
 
 ## Troubleshooting
 
-**Stránka ukazuje staré menu**
-Next kešuje menu blob 300s s tagom `menu`. Cron route po uspešnom scrape invaliduje tag. Ak si scrape pustil cez `npm run scrape` (lokálne / GitHub Action), tag sa neinvaliduje — počkaj 5 min alebo zavolaj `/api/scrape`.
+- **Stale menu**: the menu blob is cached for 300 s under the `menu` tag. Only the cron route invalidates it, so after a local or GitHub Action scrape wait 5 minutes or call `/api/scrape`.
+- **One restaurant shows "fetch failed"**: a temporary block or a changed page. Retry, then check the logs and adjust its scraper.
+- **The Facebook menu did not update**: check the `usotonu` diagnostics in the scrape output and that `GEMINI_API_KEY` is set.
 
-**Reštaurácia má „fetch failed" / „HTTP 4xx"**
-Scrape jednej reštaurácie zlyhal — dočasný problém / blok. Skús znova. Ak opakovane, pozri logy a uprav scraper.
+---
 
-**U Sotonů sa neaktualizovalo**
-Automatika berie poslednú verejnú Facebook fotku a posiela ju do Gemini. Ak Facebook skryje obsah, zmení HTML, vráti nerelevantný obrázok alebo chýba `GEMINI_API_KEY`, scrape vypíše chybu v `usotonu` diagnostike a neprepíše posledné dobré `usotonu.json`. Voliteľne môžeš zmeniť zdroj cez `USOTONU_FACEBOOK_URL`.
-
-**`Vercel Blob: No blob credentials found`**
-`.env.local` nemá `BLOB_READ_WRITE_TOKEN`. Spusti `vercel env pull .env.local --yes`.
-
-**`AUTH_SECRET is not set` po unlocku**
-Chýba `AUTH_SECRET` v env (používa sa na podpis cookie a hash hesla).
-
-**Cron na GitHube nepustil scrape**
-GitHub cron beží v UTC a pri nízkej aktivite ho GitHub občas oneskorí. Vercel cron je primárny, GitHub je záloha. Workflow vždy vieš spustiť manuálne.
-
-## Stack
-
-Next.js 16 (App Router, Cache Components fetch tags), React 19, TypeScript, Tailwind 4, Vercel Blob, Upstash Redis (`@upstash/redis` + `@upstash/ratelimit`), Leaflet (mapa), jose (HS256 JWT v cookie), GitHub Actions + Vercel cron, Vitest.
+Built by [Andrej Meliška](https://andrej.meliska.sk/) for the lunch decisions at our office.

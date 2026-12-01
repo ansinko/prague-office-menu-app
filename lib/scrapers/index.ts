@@ -9,7 +9,7 @@ export interface MenuFile {
   restaurants: Restaurant[];
 }
 
-export const SCRAPERS: Array<{ name: string; scrape: () => Promise<Restaurant> }> = [
+const SCRAPERS: Array<{ name: string; scrape: () => Promise<Restaurant> }> = [
   { name: 'Krušovická Chalupa', scrape: scrapeKrusovicka },
   { name: 'Restaurant Kandelábr', scrape: scrapeKandelabr },
   { name: 'U Smrtáka', scrape: scrapeUsmrtaka },

@@ -7,7 +7,7 @@ Every weekday morning the app scrapes the restaurants' websites (and one Faceboo
 
 ## Highlights
 
-- **Scheduled scraping**: Vercel cron every weekday at 06:55 and 08:30 UTC (the second run catches a late Facebook post), with a GitHub Action as a backup. A later run only retries restaurants that failed earlier that day, so each site is fetched successfully once per day.
+- **Scheduled scraping**: Vercel cron every weekday at 06:55 and 08:30 UTC (the second run catches a late Facebook post). A later run only retries restaurants that failed earlier that day, so each site is fetched successfully once per day.
 - **AI OCR for image-only menus**: U Sotonů only posts a photo of its chalkboard on Facebook. Facebook hides page posts from logged-out visitors, but still server-renders the timeline for search crawlers, so the scraper reads today's post from that JSON, downloads the photo and transcribes it with Gemini (Google AI Studio free tier). No login, no headless browser, no manual upload. The photo is copied to Blob and opens from the card's `[FOTO]` button, with a link to the Facebook post.
 - **Shared voting**: votes are stored in Upstash Redis and polled every 10 s, with rate limiting.
 - **Multi-office**: a Leaflet map of offices, each unlocked by a password (HMAC hash, JWT cookie via `jose`).
@@ -17,7 +17,7 @@ Every weekday morning the app scrapes the restaurants' websites (and one Faceboo
 
 ```mermaid
 flowchart LR
-  cron[Vercel cron / GitHub Action] --> scrape[/api/scrape/]
+  cron[Vercel cron] --> scrape[/api/scrape/]
   scrape --> web[Restaurant websites]
   scrape --> fb[Facebook photo] --> gemini[Gemini OCR]
   scrape --> blob[(Vercel Blob<br/>menu JSON)]
@@ -31,7 +31,7 @@ Prague time, date and weekend handling live in one helper (`lib/prague-time.ts`)
 
 ## Tech stack
 
-Next.js 16 (App Router, cache tags), React 19, TypeScript, Tailwind CSS 4, Vercel Blob, Upstash Redis, Leaflet, jose, AI SDK + Gemini, GitHub Actions, Vitest.
+Next.js 16 (App Router, cache tags), React 19, TypeScript, Tailwind CSS 4, Vercel Blob, Upstash Redis, Leaflet, jose, AI SDK + Gemini, Vitest.
 
 ## Local development
 
@@ -59,7 +59,7 @@ To preview a specific day outside scraping hours, set `MENU_DATE_OVERRIDE=2025-0
 
 ## Troubleshooting
 
-- **Stale menu**: the menu blob is cached for 300 s under the `menu` tag. Only the cron route invalidates it, so after a local or GitHub Action scrape wait 5 minutes or call `/api/scrape`.
+- **Stale menu**: the menu blob is cached for 300 s under the `menu` tag. Only the cron route invalidates it, so after a local `npm run scrape` wait 5 minutes or call `/api/scrape`.
 - **One restaurant shows "fetch failed"**: a temporary block or a changed page. Retry, then check the logs and adjust its scraper.
 - **The Facebook menu did not update**: the `/api/scrape` response lists each restaurant's error. "Dnešní menu ještě není na Facebooku" means they had not posted yet; the 08:30 UTC run retries. Check that `GEMINI_API_KEY` is set; the OCR model can be swapped with `USOTONU_OCR_MODEL`.
 

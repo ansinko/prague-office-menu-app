@@ -3,6 +3,10 @@
     {
       "path": "/api/scrape",
       "schedule": "55 6 * * 1-5"
+    },
+    {
+      "path": "/api/scrape",
+      "schedule": "30 8 * * 1-5"
     }
   ]
 }

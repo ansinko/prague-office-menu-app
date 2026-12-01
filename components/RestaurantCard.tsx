@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import type { Restaurant } from '@/lib/scrapers/types';
+import { PhotoModal } from './PhotoModal';
 import { PickButton } from './PickButton';
 import { VoterStack } from './VoterStack';
 
@@ -33,6 +35,7 @@ export function RestaurantCard({
   canVote: boolean;
   onToggle: () => void;
 }) {
+  const [photoOpen, setPhotoOpen] = useState(false);
   const isError = !!r.error && r.items.length === 0;
   const classes = ['card'];
   if (isError) classes.push('card--error');
@@ -65,10 +68,21 @@ export function RestaurantCard({
           <span className="card-name-prefix">// </span>
           {r.name}
         </h2>
-        <a className="card-web" href={r.url} target="_blank" rel="noopener noreferrer">
-          [WEB]<ArrowUpRight />
-        </a>
+        <div className="card-links">
+          {r.photo && !isError && (
+            <button type="button" className="card-web" onClick={() => setPhotoOpen(true)}>
+              [FOTO]
+            </button>
+          )}
+          <a className="card-web" href={r.url} target="_blank" rel="noopener noreferrer">
+            [WEB]<ArrowUpRight />
+          </a>
+        </div>
       </div>
+
+      {photoOpen && r.photo && (
+        <PhotoModal name={r.name} photo={r.photo} onClose={() => setPhotoOpen(false)} />
+      )}
 
       {r.soup && (
         <div className="soup">

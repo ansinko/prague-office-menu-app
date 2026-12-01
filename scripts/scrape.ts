@@ -1,22 +1,11 @@
 import { put } from '@vercel/blob';
 import { pragueIsoDate } from '../lib/prague-time';
-import { scrapeKrusovicka } from '../lib/scrapers/krusovicka';
-import { scrapeKandelabr } from '../lib/scrapers/kandelabr';
-import { scrapeUsmrtaka } from '../lib/scrapers/usmrtaka';
-import { scrapeUsotonu } from '../lib/scrapers/usotonu';
-import { fetchPreviousMenu, keepEarlierSuccesses } from '../lib/scrapers/merge';
+import { fetchMenuFile, scrapeAll } from '../lib/scrapers';
 import { LATEST_MENU_URL } from '../lib/menu';
 
 async function main() {
   const date = pragueIsoDate();
-  const fresh = await Promise.all([
-    scrapeKrusovicka(),
-    scrapeKandelabr(),
-    scrapeUsmrtaka(),
-    scrapeUsotonu(),
-  ]);
-  const previous = await fetchPreviousMenu(`${LATEST_MENU_URL}?t=${Date.now()}`);
-  const restaurants = keepEarlierSuccesses(fresh, previous, date);
+  const restaurants = await scrapeAll(await fetchMenuFile(LATEST_MENU_URL), date);
   for (const r of restaurants) {
     console.log(`${r.error ? '!' : '✓'} ${r.name}: ${r.error ?? `${r.items.length} items`}`);
   }

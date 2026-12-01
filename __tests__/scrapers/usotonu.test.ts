@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { extractPhotoPosts, pickTodaysPost, toParseResult } from '@/lib/scrapers/usotonu';
-import { keepEarlierSuccesses } from '@/lib/scrapers/merge';
+import { scrapeAll } from '@/lib/scrapers';
 import type { Restaurant } from '@/lib/scrapers/types';
 
 // Trimmed from the Relay JSON Facebook renders for crawlers on facebook.com/USotonu.
@@ -58,27 +58,32 @@ describe('toParseResult', () => {
   });
 });
 
-describe('keepEarlierSuccesses', () => {
+describe('scrapeAll', () => {
   const r = (name: string, error: string | null): Restaurant => ({
     name, slug: name, url: '', soup: null, extra: null,
     items: error ? [] : [{ name: 'x', price: '1 Kč' }], error,
   });
+  const fake = (name: string) => {
+    const scraper = { name, calls: 0, scrape: async () => { scraper.calls += 1; return r(name, null); } };
+    return scraper;
+  };
 
-  it('keeps a same-day success when the rerun fails', () => {
-    const merged = keepEarlierSuccesses(
-      [r('A', 'HTTP 403'), r('B', null)],
-      { date: '2026-12-01', restaurants: [r('A', null), r('B', 'old')] },
+  it('reuses restaurants already scraped today and retries only failures', async () => {
+    const a = fake('A');
+    const b = fake('B');
+    const result = await scrapeAll(
+      { date: '2026-12-01', restaurants: [r('A', null), r('B', 'Dnešní menu ještě není na Facebooku')] },
       '2026-12-01',
+      [a, b],
     );
-    expect(merged.map((x) => x.error)).toEqual([null, null]);
+    expect(a.calls).toBe(0);
+    expect(b.calls).toBe(1);
+    expect(result.map((x) => x.error)).toEqual([null, null]);
   });
 
-  it('ignores results from another day', () => {
-    const merged = keepEarlierSuccesses(
-      [r('A', 'HTTP 403')],
-      { date: '2026-11-30', restaurants: [r('A', null)] },
-      '2026-12-01',
-    );
-    expect(merged[0].error).toBe('HTTP 403');
+  it('scrapes everything on a new day', async () => {
+    const a = fake('A');
+    await scrapeAll({ date: '2026-11-30', restaurants: [r('A', null)] }, '2026-12-01', [a]);
+    expect(a.calls).toBe(1);
   });
 });

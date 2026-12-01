@@ -1,4 +1,5 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { put } from '@vercel/blob';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { pragueIsoDate } from '../prague-time';
@@ -23,6 +24,7 @@ export interface FacebookPhotoPost {
   postId: string;
   createdAt: Date;
   photoUrl: string;
+  postUrl: string;
 }
 
 function unescapeJsonString(value: string): string {
@@ -44,10 +46,12 @@ export function extractPhotoPosts(html: string): FacebookPhotoPost[] {
     const story = nextStory === -1 ? rest : rest.slice(0, nextStory);
     const photo = story.match(/"photo_image":\{"uri":"((?:[^"\\]|\\.)+)"/);
     if (!photo) continue;
+    const permalink = story.match(/"permalink_url":"((?:[^"\\]|\\.)+)"/);
     posts.set(postId, {
       postId,
       createdAt: new Date(Number(ts) * 1000),
       photoUrl: unescapeJsonString(photo[1]),
+      postUrl: permalink ? unescapeJsonString(permalink[1]) : URL,
     });
   }
 
@@ -83,13 +87,24 @@ export function toParseResult(menu: OcrMenu): ParseResult {
   return { soup: soups.length ? soups.join(' / ') : null, items };
 }
 
-async function downloadPhoto(url: string): Promise<Uint8Array> {
+async function downloadPhoto(url: string): Promise<{ bytes: Uint8Array; contentType: string }> {
   const res = await fetch(url, { cache: 'no-store', headers: { 'User-Agent': CRAWLER_UA } });
   if (!res.ok) throw new Error(`Stažení fotky selhalo: HTTP ${res.status}`);
-  if (!res.headers.get('content-type')?.startsWith('image/')) {
-    throw new Error('Facebook nevrátil obrázek');
-  }
-  return new Uint8Array(await res.arrayBuffer());
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!contentType.startsWith('image/')) throw new Error('Facebook nevrátil obrázek');
+  return { bytes: new Uint8Array(await res.arrayBuffer()), contentType };
+}
+
+/** Facebook's crawler proxy refuses browsers, so the app shows its own copy. */
+async function storePhoto(photo: { bytes: Uint8Array; contentType: string }, date: string): Promise<string> {
+  const ext = photo.contentType.includes('png') ? 'png' : 'jpg';
+  const blob = await put(`menu/photos/usotonu-${date}.${ext}`, Buffer.from(photo.bytes), {
+    access: 'public',
+    contentType: photo.contentType,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+  });
+  return blob.url;
 }
 
 async function ocrMenu(photo: Uint8Array): Promise<OcrMenu> {
@@ -134,7 +149,10 @@ export function scrapeUsotonu(now: Date = new Date()): Promise<Restaurant> {
       if (posts.length === 0) throw new Error('Facebook nevrátil žádné příspěvky');
       const post = pickTodaysPost(posts, now);
       if (!post) throw new Error('Dnešní menu ještě není na Facebooku');
-      return toParseResult(await ocrMenu(await downloadPhoto(post.photoUrl)));
+      const photo = await downloadPhoto(post.photoUrl);
+      const menu = toParseResult(await ocrMenu(photo.bytes));
+      const src = await storePhoto(photo, pragueIsoDate(now)).catch(() => null);
+      return { ...menu, photo: src ? { src, postUrl: post.postUrl } : null };
     },
   });
 }

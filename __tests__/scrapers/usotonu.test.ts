@@ -20,6 +20,9 @@ describe('extractPhotoPosts', () => {
     expect(posts[0].photoUrl).toBe(
       'https://lookaside.fbsbx.com/lookaside/crawler/media/?media_id=1811006260529050',
     );
+    expect(posts[0].postUrl).toBe(
+      'https://www.facebook.com/USotonu/posts/pfbid02Lbt9nQ5rSNj1d5yHKMymKHsVPAxkkFTFcxuyip9HNTzzy24zcjQk5NYy4fJ6XGM4l',
+    );
   });
 
   it('returns nothing for the logged-out shell without posts', () => {

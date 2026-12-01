@@ -7,8 +7,8 @@ Every weekday morning the app scrapes the restaurants' websites (and one Faceboo
 
 ## Highlights
 
-- **Scheduled scraping**: Vercel cron every weekday at 06:55 and 08:30 UTC (the second run catches a late Facebook post), with a GitHub Action as a backup. A later run never replaces a menu already scraped that day with an error.
-- **AI OCR for image-only menus**: U Sotonů only posts a photo of its chalkboard on Facebook. Facebook hides page posts from logged-out visitors, but still server-renders the timeline for search crawlers, so the scraper reads today's post from that JSON, downloads the photo and transcribes it with Gemini (Google AI Studio free tier). No login, no headless browser, no manual upload.
+- **Scheduled scraping**: Vercel cron every weekday at 06:55 and 08:30 UTC (the second run catches a late Facebook post), with a GitHub Action as a backup. A later run only retries restaurants that failed earlier that day, so each site is fetched successfully once per day.
+- **AI OCR for image-only menus**: U Sotonů only posts a photo of its chalkboard on Facebook. Facebook hides page posts from logged-out visitors, but still server-renders the timeline for search crawlers, so the scraper reads today's post from that JSON, downloads the photo and transcribes it with Gemini (Google AI Studio free tier). No login, no headless browser, no manual upload. The photo is copied to Blob and opens from the card's `[FOTO]` button, with a link to the Facebook post.
 - **Shared voting**: votes are stored in Upstash Redis and polled every 10 s, with rate limiting.
 - **Multi-office**: a Leaflet map of offices, each unlocked by a password (HMAC hash, JWT cookie via `jose`).
 - **Caching done right**: menus live in Vercel Blob, pages are server-rendered with fetch tags and invalidated after each successful scrape.

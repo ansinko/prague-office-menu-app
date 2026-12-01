@@ -24,8 +24,8 @@ export async function runScraper<T = string>(opts: {
   }
 
   try {
-    const { soup, extra, items } = await opts.parse(await opts.fetch());
-    return { ...base, soup, extra: extra ?? null, items };
+    const { soup, extra, items, photo } = await opts.parse(await opts.fetch());
+    return { ...base, soup, extra: extra ?? null, items, ...(photo ? { photo } : {}) };
   } catch (e) {
     return { ...base, error: e instanceof Error ? e.message : 'Chyba scrapeingu' };
   }

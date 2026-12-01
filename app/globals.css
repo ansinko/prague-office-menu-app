@@ -207,7 +207,16 @@ html, body {
 }
 .card-name-prefix { color: var(--muted-2); font-weight: 400; }
 
+.card-links {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
 .card-web {
+  appearance: none;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1135,3 +1144,52 @@ html, body {
   padding: 12px 0;
 }
 
+
+/* ════════════════════════════════════════════════════════════════════════
+   MENU PHOTO MODAL
+   ════════════════════════════════════════════════════════════════════════ */
+.photo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: pwd-fade-in .18s ease-out;
+}
+.photo-modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: min(640px, 100%);
+  max-height: 100%;
+  padding: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 32px rgba(0, 255, 102, 0.25), 0 24px 80px -20px rgba(0,0,0,0.6);
+  animation: pwd-slide-in .25s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.photo-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 170px);
+  margin: 0 auto;
+  object-fit: contain;
+  border: 1px solid var(--hair);
+  background: #000;
+}
+.photo-actions { display: flex; justify-content: space-between; gap: 8px; }
+.photo-actions .pwd-btn { text-decoration: none; }
+
+@media (max-width: 767px) {
+  .photo-backdrop { padding: 12px; }
+  .photo-modal { padding: 12px; gap: 10px; }
+  .photo-img { max-height: calc(100dvh - 110px); }
+  .photo-actions .pwd-btn { flex: 1; text-align: center; padding: 12px 10px; }
+}

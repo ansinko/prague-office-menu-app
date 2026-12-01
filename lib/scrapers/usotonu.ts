@@ -1,3 +1,4 @@
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { pragueIsoDate } from '../prague-time';
@@ -9,14 +10,14 @@ import type { ParseResult, Restaurant } from './types';
  * every weekday around 7:30. Logged-out visitors no longer see page posts, but
  * Facebook still server-renders the timeline (as Relay JSON) for search engine
  * crawlers, and serves the full-size photo through its crawler media proxy.
- * We read today's post from that JSON and OCR the photo with a vision model
- * through Vercel AI Gateway.
+ * We read today's post from that JSON and OCR the photo with Gemini (Google AI
+ * Studio free tier, `GEMINI_API_KEY`).
  */
 
 const NAME = 'U Sotonů';
 const URL = 'https://www.facebook.com/USotonu/';
 const CRAWLER_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
-const OCR_MODEL = process.env.USOTONU_OCR_MODEL?.trim() || 'google/gemini-3.8-flash';
+const OCR_MODEL = process.env.USOTONU_OCR_MODEL?.trim() || 'gemini-flash-latest';
 
 export interface FacebookPhotoPost {
   postId: string;
@@ -92,8 +93,11 @@ async function downloadPhoto(url: string): Promise<Uint8Array> {
 }
 
 async function ocrMenu(photo: Uint8Array): Promise<OcrMenu> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error('GEMINI_API_KEY není nastaven');
+  const google = createGoogleGenerativeAI({ apiKey });
   const { output } = await generateText({
-    model: OCR_MODEL,
+    model: google(OCR_MODEL),
     output: Output.object({ schema: menuSchema }),
     messages: [
       {

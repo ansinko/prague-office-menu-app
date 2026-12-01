@@ -1,35 +1,25 @@
 import { put } from '@vercel/blob';
+import { pragueIsoDate } from '../lib/prague-time';
 import { scrapeKrusovicka } from '../lib/scrapers/krusovicka';
 import { scrapeKandelabr } from '../lib/scrapers/kandelabr';
 import { scrapeUsmrtaka } from '../lib/scrapers/usmrtaka';
-import { scrapeUsotonuFacebookMenu } from '../lib/scrapers/usotonu-facebook';
-
-async function putUsotonuMenu() {
-  try {
-    const menu = await scrapeUsotonuFacebookMenu();
-    const blob = await put('usotonu.json', JSON.stringify(menu), {
-      access: 'public',
-      allowOverwrite: true,
-      contentType: 'application/json',
-      cacheControlMaxAge: 300,
-    });
-    console.log(`✓ usotonu.json → ${blob.url}`);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'U Sotonů scrape failed';
-    console.warn(`! usotonu.json unchanged → ${message}`);
-  }
-}
+import { scrapeUsotonu } from '../lib/scrapers/usotonu';
+import { fetchPreviousMenu, keepEarlierSuccesses } from '../lib/scrapers/merge';
+import { LATEST_MENU_URL } from '../lib/menu';
 
 async function main() {
-  const date = new Date().toISOString().slice(0, 10);
-  const [restaurants] = await Promise.all([
-    Promise.all([
-      scrapeKrusovicka(),
-      scrapeKandelabr(),
-      scrapeUsmrtaka(),
-    ]),
-    putUsotonuMenu(),
+  const date = pragueIsoDate();
+  const fresh = await Promise.all([
+    scrapeKrusovicka(),
+    scrapeKandelabr(),
+    scrapeUsmrtaka(),
+    scrapeUsotonu(),
   ]);
+  const previous = await fetchPreviousMenu(`${LATEST_MENU_URL}?t=${Date.now()}`);
+  const restaurants = keepEarlierSuccesses(fresh, previous, date);
+  for (const r of restaurants) {
+    console.log(`${r.error ? '!' : '✓'} ${r.name}: ${r.error ?? `${r.items.length} items`}`);
+  }
   const payload = JSON.stringify({ date, restaurants }, null, 2);
 
   for (const pathname of [`menu/${date}.json`, 'menu/latest.json']) {

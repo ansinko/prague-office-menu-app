@@ -8,11 +8,11 @@ export async function fetchText(url: string, init?: RequestInit): Promise<string
   return res.text();
 }
 
-export async function runScraper(opts: {
+export async function runScraper<T = string>(opts: {
   name: string;
   url: string;
-  fetch: () => Promise<string>;
-  parse: (html: string) => ParseResult;
+  fetch: () => Promise<T>;
+  parse: (data: T) => ParseResult | Promise<ParseResult>;
 }): Promise<Restaurant> {
   const base: Restaurant = {
     name: opts.name, slug: slugify(opts.name), url: opts.url,
@@ -24,7 +24,7 @@ export async function runScraper(opts: {
   }
 
   try {
-    const { soup, extra, items } = opts.parse(await opts.fetch());
+    const { soup, extra, items } = await opts.parse(await opts.fetch());
     return { ...base, soup, extra: extra ?? null, items };
   } catch (e) {
     return { ...base, error: e instanceof Error ? e.message : 'Chyba scrapeingu' };

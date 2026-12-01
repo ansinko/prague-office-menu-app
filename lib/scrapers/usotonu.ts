@@ -18,7 +18,12 @@ import type { ParseResult, Restaurant } from './types';
 const NAME = 'U Sotonů';
 const URL = 'https://www.facebook.com/USotonu/';
 const CRAWLER_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
-const OCR_MODEL = process.env.USOTONU_OCR_MODEL?.trim() || 'gemini-flash-latest';
+/** Tried in order; the free tier answers 503 when a model is overloaded. */
+const OCR_MODELS = (process.env.USOTONU_OCR_MODEL?.trim() || 'gemini-flash-latest,gemini-2.5-flash')
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
+const OCR_ATTEMPT_TIMEOUT_MS = 40_000;
 
 export interface FacebookPhotoPost {
   postId: string;
@@ -88,7 +93,11 @@ export function toParseResult(menu: OcrMenu): ParseResult {
 }
 
 async function downloadPhoto(url: string): Promise<{ bytes: Uint8Array; contentType: string }> {
-  const res = await fetch(url, { cache: 'no-store', headers: { 'User-Agent': CRAWLER_UA } });
+  const res = await fetch(url, {
+    cache: 'no-store',
+    headers: { 'User-Agent': CRAWLER_UA },
+    signal: AbortSignal.timeout(20_000),
+  });
   if (!res.ok) throw new Error(`Stažení fotky selhalo: HTTP ${res.status}`);
   const contentType = res.headers.get('content-type') ?? '';
   if (!contentType.startsWith('image/')) throw new Error('Facebook nevrátil obrázek');
@@ -111,8 +120,25 @@ async function ocrMenu(photo: Uint8Array): Promise<OcrMenu> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error('GEMINI_API_KEY není nastaven');
   const google = createGoogleGenerativeAI({ apiKey });
+  const errors: string[] = [];
+  for (const model of OCR_MODELS) {
+    try {
+      return await ocrWithModel(google(model), photo);
+    } catch (e) {
+      errors.push(`${model}: ${e instanceof Error ? e.message : 'OCR selhalo'}`);
+    }
+  }
+  throw new Error(`OCR selhalo (${errors.join('; ')})`);
+}
+
+async function ocrWithModel(
+  model: ReturnType<ReturnType<typeof createGoogleGenerativeAI>>,
+  photo: Uint8Array,
+): Promise<OcrMenu> {
   const { output } = await generateText({
-    model: google(OCR_MODEL),
+    model,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(OCR_ATTEMPT_TIMEOUT_MS),
     output: Output.object({ schema: menuSchema }),
     messages: [
       {

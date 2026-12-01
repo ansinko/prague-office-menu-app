@@ -3,7 +3,7 @@ import { slugify } from '../slug';
 import type { ParseResult, Restaurant } from './types';
 
 export async function fetchText(url: string, init?: RequestInit): Promise<string> {
-  const res = await fetch(url, { cache: 'no-store', ...init });
+  const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000), ...init });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }

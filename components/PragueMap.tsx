@@ -49,13 +49,14 @@ export function PragueMap({
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control
       .attribution({ position: 'bottomleft', prefix: false })
-      .addAttribution('© OpenStreetMap · © CARTO')
+      .addAttribution('© Esri · HERE · Garmin · © OpenStreetMap')
       .addTo(map);
 
-    const tile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19,
-      subdomains: 'abcd',
-    });
+    // CARTO basemaps now require an API key; Esri's dark gray canvas is keyless.
+    const tile = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, maxNativeZoom: 16 },
+    );
     tile.addTo(map);
     layersRef.current.tile = tile;
 

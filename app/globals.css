@@ -13,6 +13,7 @@
   --hair-2:    rgba(0, 255, 102, 0.12);
   --soup-bg:   rgba(0, 40, 14, 0.6);
   --soup-ink:  #ffd166;
+  --danger:    #ff4d4d;
   --soup-stripe: #ffd166;
   --shadow-1: 0 0 0 1px rgba(0, 255, 102, 0.10);
   --shadow-2: 0 0 24px rgba(0, 255, 102, 0.12), 0 0 1px rgba(0, 255, 102, 0.4);
@@ -438,9 +439,9 @@ html, body {
 .vote-error {
   margin: 0 auto 20px;
   padding: 10px 16px;
-  border: 1px solid rgba(255, 85, 85, 0.6);
+  border: 1px solid var(--danger);
   background: rgba(20, 0, 0, 0.6);
-  color: #ff6b6b;
+  color: var(--danger);
   font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;

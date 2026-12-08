@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseCsvVotes, type VoteMap } from '@/lib/tally';
+import { postVotes } from '@/lib/vote-request';
 
 export type { VoteMap };
 
@@ -21,6 +22,7 @@ function votesEqual(a: VoteMap, b: VoteMap): boolean {
 
 export function useVotes(officeId: string) {
   const [votes, setVotes] = useState<VoteMap>({});
+  const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const applyServerVotes = useCallback((raw: Record<string, string>) => {
@@ -95,16 +97,12 @@ export function useVotes(officeId: string) {
         }
         return next;
       });
-      try {
-        const res = await fetch('/api/votes', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name, restaurant, officeId }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { votes: server } = (await res.json()) as { votes: Record<string, string> };
-        applyServerVotes(server);
-      } catch {
+      const result = await postVotes({ name, restaurant, officeId });
+      if (result.ok) {
+        setError(null);
+        applyServerVotes(result.votes);
+      } else {
+        setError(result.error);
         setVotes(snapshot);
       }
     },
@@ -124,21 +122,17 @@ export function useVotes(officeId: string) {
         next[to] = value;
         return next;
       });
-      try {
-        const res = await fetch('/api/votes', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ officeId, rename: { from, to } }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { votes: server } = (await res.json()) as { votes: Record<string, string> };
-        applyServerVotes(server);
-      } catch {
+      const result = await postVotes({ officeId, rename: { from, to } });
+      if (result.ok) {
+        setError(null);
+        applyServerVotes(result.votes);
+      } else {
+        setError(result.error);
         setVotes(snapshot);
       }
     },
     [officeId, applyServerVotes],
   );
 
-  return { votes, cast, renameVoter, refresh: fetchVotes };
+  return { votes, cast, renameVoter, refresh: fetchVotes, error };
 }

@@ -18,7 +18,7 @@ export function VotingApp({
   officeId: string;
 }) {
   const { me, setMe, ready } = useIdentity();
-  const { votes, cast, renameVoter } = useVotes(officeId);
+  const { votes, cast, renameVoter, error } = useVotes(officeId);
 
   const tally = useMemo(() => computeTally(votes), [votes]);
 
@@ -58,6 +58,11 @@ export function VotingApp({
   return (
     <>
       {ready && <IdentityBar me={me} onSet={handleSetMe} pickCount={myPicks.length} />}
+      {error && (
+        <p className="vote-error" role="alert">
+          &gt; {error}
+        </p>
+      )}
       <PickBanner
         winnerName={winnerName}
         topVotes={winner.topVotes}
